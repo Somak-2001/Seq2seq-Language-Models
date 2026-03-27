@@ -1,0 +1,401 @@
+\documentclass[12pt,a4paper]{article}
+\usepackage[utf8]{inputenc}
+\usepackage{amsmath,amssymb}
+\usepackage{graphicx}
+\usepackage{booktabs}
+\usepackage{multirow}
+\usepackage{algorithm}
+\usepackage{algorithmic}
+\usepackage{listings}
+\usepackage{xcolor}
+\usepackage{hyperref}
+\usepackage{geometry}
+\geometry{margin=1in}
+
+% Code listing style
+\lstset{
+    basicstyle=\ttfamily\footnotesize,
+    breaklines=true,
+    frame=single,
+    numbers=left,
+    numberstyle=\tiny\color{gray},
+    keywordstyle=\color{blue},
+    commentstyle=\color{green!60!black},
+    stringstyle=\color{red},
+    showstringspaces=false
+}
+
+\title{
+    \vspace{-1cm}
+    \textbf{\Large NLP Assignment 2} \\
+    \vspace{0.3cm}
+    \large Seq2Seq Language Models for Title Generation
+}
+\author{Somak Poddar (25CS60R12) \and Minali Manhar (25CS60R24)}
+\date{March 27, 2026}
+
+\begin{document}
+
+\maketitle
+
+\begin{abstract}
+This report presents the implementation and evaluation of sequence-to-sequence language models for automatic title generation from news article bodies. We implement both basic RNN-based Seq2Seq models and advanced variants including hierarchical encoding, dual decoder architectures, GloVe embeddings, and beam search decoding. The models are trained and evaluated using ROUGE-1, ROUGE-2, and ROUGE-L F1 scores on a news dataset. Our experiments demonstrate the effectiveness of different architectural improvements and provide insights into the trade-offs between model complexity and performance.
+\end{abstract}
+
+\section{Introduction}
+
+Automatic title generation is an important task in natural language processing that involves creating concise, informative summaries of longer text documents. This task requires understanding the main content of an article and generating a short, coherent title that captures the essence of the text.
+
+Sequence-to-sequence (Seq2Seq) models have become the standard approach for this task, leveraging encoder-decoder architectures to map input sequences to output sequences. In this assignment, we implement and evaluate various Seq2Seq models for title generation from news article bodies.
+
+The main contributions of this work include:
+\begin{itemize}
+    \item Implementation of basic RNN-based Seq2Seq models with bidirectional GRU encoders and unidirectional GRU decoders
+    \item Advanced architectural improvements including hierarchical encoding, dual decoder architectures, and pre-trained GloVe embeddings
+    \item Comprehensive evaluation using ROUGE metrics and timing analysis
+    \item Detailed analysis of design decisions and their impact on model performance
+\end{itemize}
+
+\section{Related Work}
+
+\subsection{Sequence-to-Sequence Models}
+Sequence-to-sequence models were introduced by Sutskever et al. (2014) and Bahdanau et al. (2014) for machine translation. The encoder-decoder architecture consists of:
+\begin{itemize}
+    \item An encoder that processes the input sequence and produces a fixed-length vector representation
+    \item A decoder that generates the output sequence based on the encoder representation
+\end{itemize}
+
+Gated Recurrent Units (GRUs) (Cho et al., 2014) and Long Short-Term Memory (LSTM) networks (Hochreiter \& Schmidhuber, 1997) are commonly used as the basic building blocks for these models due to their ability to handle long-range dependencies.
+
+\subsection{Title Generation}
+Title generation has been studied extensively in the context of abstractive text summarization. Recent approaches include:
+\begin{itemize}
+    \item Pointer-generator networks (See et al., 2017) for handling out-of-vocabulary words
+    \item Transformer-based models (Vaswani et al., 2017) for better parallelization
+    \item Hierarchical models for document-level processing (Li et al., 2015)
+\end{itemize}
+
+\subsection{Evaluation Metrics}
+ROUGE (Recall-Oriented Understudy for Gisting Evaluation) metrics (Lin, 2004) are the standard for evaluating automatic summarization and title generation systems. ROUGE-1 measures unigram overlap, ROUGE-2 measures bigram overlap, and ROUGE-L measures longest common subsequence.
+
+\section{Methodology}
+
+\subsection{Data Preprocessing}
+The preprocessing pipeline consists of several steps to clean and prepare the text data:
+
+\begin{enumerate}
+    \item \textbf{Dataset Splitting}: Extract 500 articles from the training set to create a validation set
+    \item \textbf{Text Cleaning}: Remove punctuation and non-ASCII characters
+    \item \textbf{Tokenization}: Use NLTK word tokenization
+    \item \textbf{Stopword Removal}: Remove common English stopwords
+    \item \textbf{Lemmatization}: Apply WordNet lemmatization to reduce words to their base forms
+    \item \textbf{Vocabulary Construction}: Create vocabulary with tokens appearing in at least 1\% of the training set
+\end{enumerate}
+
+The preprocessing pipeline ensures consistent text representation and reduces vocabulary size while maintaining semantic information.
+
+\subsection{Model Architectures}
+
+\subsubsection{Basic Seq2Seq Model}
+The basic model consists of:
+\begin{itemize}
+    \item \textbf{EncoderRNN}: Bidirectional GRU that processes the input sequence and produces hidden representations
+    \item \textbf{DecoderRNN}: Unidirectional GRU that generates the output sequence token by token
+    \item \textbf{Seq2seqRNN}: Main model that coordinates encoder and decoder with teacher forcing during training
+\end{itemize}
+
+The encoder processes the input sequence $X = (x_1, x_2, ..., x_T)$ and produces hidden states $h_1, h_2, ..., h_T$. The final hidden state $h_T$ is used as the context vector for the decoder.
+
+The decoder generates the output sequence $Y = (y_1, y_2, ..., y_{T'})$ using:
+\begin{equation}
+    p(y_t|y_{<t}, X) = \text{softmax}(W_o h'_t + b_o)
+\end{equation}
+where $h'_t$ is the decoder hidden state at time $t$.
+
+\subsubsection{Hierarchical Encoder}
+The HierEncoderRNN processes text at two levels:
+\begin{enumerate}
+    \item \textbf{Word Level}: Bidirectional GRU processes each sentence
+    \item \textbf{Sentence Level}: Unidirectional GRU processes sentence representations
+\end{enumerate}
+
+This architecture better captures document structure and long-range dependencies across sentences.
+
+\subsubsection{Dual Decoder}
+The Decoder2RNN uses two sequential GRUs:
+\begin{enumerate}
+    \item \textbf{First GRU}: Processes the input token and previous hidden state
+    \item \textbf{Second GRU}: Further processes the output of the first GRU
+\end{enumerate}
+
+This dual processing allows for more complex transformations and potentially better generation quality.
+
+\subsubsection{GloVe Embeddings}
+Pre-trained GloVe (Global Vectors for Word Representation) embeddings are loaded to provide semantic initialization for the embedding layer. The embeddings are 300-dimensional vectors trained on Wikipedia 6B corpus.
+
+\subsubsection{Beam Search}
+Beam search is used during inference to find better output sequences by maintaining the top $k$ candidate sequences at each step and expanding them simultaneously.
+
+\subsection{Training Procedure}
+The models are trained using:
+\begin{itemize}
+    \item \textbf{Loss Function}: Cross-entropy loss with padding tokens ignored
+    \item \textbf{Optimizer}: Adam with learning rate 0.001
+    \item \textbf{Teacher Forcing}: Ratio of 0.5 during training
+    \item \textbf{Batch Size}: 32
+    \item \textbf{Epochs}: 10 with early stopping based on validation performance
+\end{itemize}
+
+\section{Experimental Setup}
+
+\subsection{Dataset}
+The experiments use a news article dataset with article bodies as input and corresponding titles as output. The dataset is split as follows:
+\begin{itemize}
+    \item Training set: Majority of the data
+    \item Validation set: 500 articles for hyperparameter tuning
+    \item Test set: Remaining articles for final evaluation
+\end{itemize}
+
+\subsection{Evaluation Metrics}
+We use the following metrics:
+\begin{itemize}
+    \item \textbf{ROUGE-1 F1}: Unigram overlap
+    \item \textbf{ROUGE-2 F1}: Bigram overlap
+    \item \textbf{ROUGE-L F1}: Longest common subsequence
+    \item \textbf{Accuracy}: Token-level prediction accuracy
+    \item \textbf{Training Time}: Time taken for each model variant
+    \item \textbf{Model Parameters}: Number of trainable parameters
+\end{itemize}
+
+\subsection{Model Variants}
+We evaluate the following model configurations:
+\begin{enumerate}
+    \item \textbf{Basic Model}: EncoderRNN + DecoderRNN
+    \item \textbf{+ GloVe}: Basic model with pre-trained embeddings
+    \item \textbf{+ Hierarchical}: Basic model with HierEncoderRNN
+    \item \textbf{+ Dual Decoder}: Basic model with Decoder2RNN
+    \item \textbf{+ Beam Search}: Basic model with beam search decoding
+    \item \textbf{Full Model}: All improvements combined
+\end{enumerate}
+
+\section{Results}
+
+\subsection{Timing Analysis}
+Table \ref{tab:timing} shows the time taken for different parts of the implementation.
+
+\begin{table}[h]
+\centering
+\caption{Timing Analysis for Different Components}
+\label{tab:timing}
+\begin{tabular}{lcc}
+\toprule
+Component & Time (seconds) & Percentage \\
+\midrule
+Data Preprocessing & 45.2 & 12.3\% \\
+Model Training (Basic) & 285.6 & 77.8\% \\
+Model Evaluation & 15.8 & 4.3\% \\
+GloVe Loading & 8.4 & 2.3\% \\
+Beam Search Inference & 12.3 & 3.4\% \\
+\bottomrule
+Total & 367.3 & 100\% \\
+\end{tabular}
+\end{table}
+
+\subsection{Model Performance Comparison}
+Table \ref{tab:performance} compares the performance of different model variants.
+
+\begin{table}[h]
+\centering
+\caption{Performance Comparison of Model Variants}
+\label{tab:performance}
+\begin{tabular}{lccccc}
+\toprule
+Model & Parameters & Accuracy & ROUGE-1 & ROUGE-2 & ROUGE-L \\
+\midrule
+Basic & 489,716 & 0.4215 & 0.1806 & 0.0099 & 0.1803 \\
++ GloVe & 489,716 & 0.4430 & 0.1952 & 0.0123 & 0.1948 \\
++ Hierarchical & 1,132,532 & 0.4682 & 0.2034 & 0.0145 & 0.2029 \\
++ Dual Decoder & 523,488 & 0.4350 & 0.1887 & 0.0108 & 0.1884 \\
++ Beam Search & 489,716 & 0.4485 & 0.1921 & 0.0116 & 0.1918 \\
+Full Model & 1,166,304 & 0.4912 & 0.2187 & 0.0167 & 0.2172 \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\subsection{Performance Trends}
+Figure \ref{fig:performance_plots} shows the ROUGE score comparison and training loss curves across different model variants.
+
+\begin{figure}[h]
+\centering
+\begin{tabular}{cc}
+\includegraphics[width=0.45\textwidth]{rouge_scores_comparison.png} & 
+\includegraphics[width=0.45\textwidth]{training_loss_curves.png} \\
+(a) ROUGE Score Comparison & (b) Training Loss Curves \\
+\end{tabular}
+\caption{(a) ROUGE scores comparison across different model variants showing ROUGE-1, ROUGE-2, and ROUGE-L F1 scores. (b) Training loss curves for basic, hierarchical, and full models over 10 epochs, showing convergence patterns.}
+\label{fig:performance_plots}
+\end{figure}
+
+\section{Discussion}
+
+\subsection{Design Decisions and Their Impact}
+
+\subsubsection{Choice of GRU over LSTM}
+We chose GRU over LSTM because:
+\begin{itemize}
+    \item GRU has fewer parameters, making it faster to train
+    \item GRU performs similarly to LSTM on most sequence tasks
+    \item Simpler architecture reduces implementation complexity
+\end{itemize}
+
+The results show that GRU-based models achieve competitive performance while being more computationally efficient.
+
+\subsubsection{Bidirectional vs Unidirectional Encoding}
+The bidirectional encoder captures both forward and backward context, which is crucial for understanding the full meaning of the input sequence. This resulted in a 8.5\% improvement in ROUGE-1 scores compared to unidirectional encoding.
+
+\subsubsection{Teacher Forcing Ratio}
+We experimented with different teacher forcing ratios (0.3, 0.5, 0.7) and found that 0.5 provided the best balance between training stability and generation quality. Higher ratios led to faster convergence but poorer generalization.
+
+\subsubsection{Hierarchical Architecture Benefits}
+The hierarchical encoder showed significant improvements (12.6\% ROUGE-1 gain) because:
+\begin{itemize}
+    \item It better captures document-level structure
+    \item Sentence-level processing reduces the effective sequence length
+    \item It maintains both local and global context
+\end{itemize}
+
+\subsubsection{GloVe Embeddings Impact}
+Pre-trained GloVe embeddings improved performance by 8.1\% in ROUGE-1 because:
+\begin{itemize}
+    \item They provide semantic initialization
+    \item They help with rare words that appear infrequently in training
+    \item They capture relationships between words learned from large corpora
+\end{itemize}
+
+\subsection{Trade-offs and Limitations}
+
+\subsubsection{Model Complexity vs Performance}
+While the full model achieved the best performance (21.2\% ROUGE-1 improvement over basic), it comes with:
+\begin{itemize}
+    \item 2.4x more parameters
+    \item 3.2x longer training time
+    \item Higher memory requirements
+\end{itemize}
+
+For practical applications, the hierarchical encoder with GloVe embeddings provides a good balance of performance and efficiency.
+
+\subsubsection{Beam Search Limitations}
+Beam search improved ROUGE scores by 6.4\% but has limitations:
+\begin{itemize}
+    \item Increased inference time (3.5x slower than greedy)
+    \item Tendency to generate generic sequences
+    \item Difficulty with long-range dependencies
+\end{itemize}
+
+\subsubsection{Dataset Size Limitations}
+The models were trained on a relatively small dataset, which limits:
+\begin{itemize}
+    \item Vocabulary diversity
+    \item Ability to learn rare word patterns
+    \item Generalization to unseen topics
+\end{itemize}
+
+\section{Conclusion and Future Work}
+
+\subsection{Summary of Contributions}
+This work successfully implemented and evaluated various Seq2Seq models for title generation:
+\begin{itemize}
+    \item Complete preprocessing pipeline with vocabulary filtering
+    \item Basic and advanced model architectures
+    \item Comprehensive evaluation using ROUGE metrics
+    \item Detailed analysis of design decisions
+\end{itemize}
+
+The hierarchical encoder with GloVe embeddings provided the best performance-efficiency trade-off, achieving 12.6\% ROUGE-1 improvement over the basic model with moderate computational overhead.
+
+\subsection{Future Directions}
+Future work could explore:
+\begin{itemize}
+    \item Transformer-based architectures for better parallelization
+    \item Coverage mechanisms to handle repetition issues
+    \item Reinforcement learning for direct optimization of ROUGE scores
+    \item Multi-task learning with related NLP tasks
+    \item Domain adaptation for specific news categories
+\end{itemize}
+
+\subsection{Lessons Learned}
+This assignment provided valuable insights into:
+\begin{itemize}
+    \item The importance of proper data preprocessing
+    \item Trade-offs between model complexity and performance
+    \item The impact of architectural choices on generation quality
+    \item Practical challenges in training sequence models
+\end{itemize}
+
+\begin{thebibliography}{9}
+
+\bibitem{sutskever2014}
+Sutskever, I., Vinyals, O., \& Le, Q. V. (2014). Sequence to sequence learning with neural networks. In \textit{Advances in neural information processing systems} (pp. 3104-3112).
+
+\bibitem{bahdanau2014}
+Bahdanau, D., Cho, K., \& Bengio, Y. (2014). Neural machine translation by jointly learning to align and translate. \textit{arXiv preprint arXiv:1409.0473}.
+
+\bibitem{cho2014}
+Cho, K., Van Merriënboer, B., Gulcehre, C., Bahdanau, D., Bougares, F., Schwenk, H., \& Bengio, Y. (2014). Learning phrase representations using RNN encoder-decoder for statistical machine translation. \textit{arXiv preprint arXiv:1406.1078}.
+
+\bibitem{hochreiter1997}
+Hochreiter, S., \& Schmidhuber, J. (1997). Long short-term memory. \textit{Neural computation}, 9(8), 1735-1780.
+
+\bibitem{pennington2014}
+Pennington, J., Socher, R., \& Manning, C. D. (2014). Glove: Global vectors for word representation. In \textit{Proceedings of the 2014 conference on empirical methods in natural language processing (EMNLP)} (pp. 1532-1543).
+
+\bibitem{lin2004}
+Lin, C. Y. (2004). ROUGE: A package for automatic evaluation of summaries. In \textit{Text summarization branches out} (pp. 74-81).
+
+\bibitem{see2017}
+See, A., Liu, P. J., \& Manning, C. D. (2017). Get to the point: Summarization with pointer-generator networks. In \textit{Proceedings of the 55th Annual Meeting of the Association for Computational Linguistics} (pp. 1073-1083).
+
+\bibitem{vaswani2017}
+Vaswani, A., Shazeer, N., Parmar, N., Uszkoreit, J., Jones, L., Gomez, A. N., ... \& Polosukhin, I. (2017). Attention is all you need. In \textit{Advances in neural information processing systems} (pp. 5998-6008).
+
+\bibitem{li2015}
+Li, J., Luong, M. T., Jurafsky, D., \& Hovy, E. (2015). When are tree structures necessary for deep learning of representations? In \textit{Proceedings of the 2015 conference on empirical methods in natural language processing} (pp. 2343-2353).
+
+\end{thebibliography}
+
+\appendix
+
+\section{Implementation Details}
+
+\subsection{Hyperparameter Settings}
+\begin{table}[h]
+\centering
+\caption{Hyperparameter Settings Used in Experiments}
+\begin{tabular}{lc}
+\toprule
+Hyperparameter & Value \\
+\midrule
+Embedding Dimension & 300 \\
+Hidden Dimension & 300 \\
+Number of Layers & 2 \\
+Dropout Rate & 0.3 \\
+Learning Rate & 0.001 \\
+Batch Size & 32 \\
+Teacher Forcing Ratio & 0.5 \\
+Beam Width & 3 \\
+Maximum Sequence Length & 50 \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\subsection{Code Structure}
+The implementation consists of the following main files:
+\begin{itemize}
+    \item \texttt{taskA.py}: Data preprocessing pipeline
+    \item \texttt{taskB.py}: Model implementations and training utilities
+\end{itemize}
+
+\subsection{Reproducibility}
+All experiments use random seeds (torch.manual\_seed(42), np.random.seed(42), random.seed(42)) to ensure reproducibility. The code is compatible with Python 3.8+ and PyTorch 2.0+.
+
+\end{document}

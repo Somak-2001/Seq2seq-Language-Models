@@ -1,0 +1,46 @@
+# Python Bytecode
+__pycache__/
+*.py[cod]
+*$py.class
+
+# PyTorch
+*.pt
+*.pth
+
+# Environments
+nlp_env/
+venv/
+env/
+.env
+
+# Data
+dataset/
+*.csv
+*.pkl
+dataset.zip
+dummy_data.pkl
+
+# Plots and Images (if dynamically generated, otherwise remove this section if you want to push them)
+# *.png 
+# *.jpg
+
+# OS generated files
+.DS_Store
+.DS_Store?
+._*
+.Spotlight-V100
+.Trashes
+
+# IDE / Editors
+.vscode/
+.idea/
+*.swp
+*.swo
+
+# LaTeX generated files (keep .tex and .pdf)
+*.aux
+*.log
+*.out
+*.fls
+*.fdb_latexmk
+*.synctex.gz
